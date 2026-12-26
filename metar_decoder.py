@@ -25,7 +25,10 @@ def get_wind(wind_token, variable_wind_token=None):
         variable_wind_split = variable_wind_token.split("V")
         start_vrb_wind = int(variable_wind_split[0])
         end_vrb_wind = int(variable_wind_split[1])
-    wind_token_fixed = wind_token.removesuffix("KT")
+    if wind_token.endswith("KT"):
+        wind_token_fixed = wind_token.removesuffix("KT")
+    if wind_token.endswith("MPS"):
+        wind_token_fixed = wind_token.removesuffix("MPS")
     if "VRB" in wind_token_fixed:
         wind_direction = None
     else:
@@ -37,6 +40,10 @@ def get_wind(wind_token, variable_wind_token=None):
     else:
         wind_gust = None
         wind_speed = int(wind_token_fixed[3:])
+    if wind_token.endswith("MPS"):
+        wind_speed = wind_speed * 1.944
+        if wind_gust != None:
+            wind_gust *= 1.944
     wind_dictionary = {"direction": wind_direction, 
                        "speed": wind_speed, 
                        "gust": wind_gust, 
@@ -48,7 +55,7 @@ def get_weather(sky_wxr_token):
     weather_condition_list = []
     sky_condition_list = []
     for token in sky_wxr_token:
-        if token.startswith(("FEW", "SCT", "BKN", "OVC", "VV")):
+        if token.startswith(("FEW", "SCT", "BKN", "OVC", "VV","CLR","NSC")):
             sky_condition_list.append(token)
         else:
             weather_condition_list.append(token)
@@ -75,23 +82,25 @@ def parse_metar(raw_metar):
     temp_token = None
     rvr_token = None
     altimeter = None
-    cloud_prefixes = ("FEW","SCT","BKN","OVC","VV")
+    cloud_prefixes = ("FEW","SCT","BKN","OVC","VV","CLR","NSC")
 
     clean_up = raw_metar.strip().split()
     # For Loop Parsing by Category
     for token in clean_up:
-        if len(token) == 4:
+        if token.endswith("SM"):
+            visibility_token = token
+        elif len(token) == 4:
             if  token == "AUTO":
                 continue
-            if token.isdigit():
+            elif token.isdigit():
                 visibility_token = token
             elif station != None:
                 sky_wxr_token.append(token)
             else:
                 station = token
-        elif token.endswith("Z") :
+        elif token.endswith("Z") and len(token) == 7:
             time = token
-        elif token.endswith("KT"):
+        elif token.endswith("KT") or token.endswith("MPS"):
             wind_token = token
         elif len(token) == 7 and token[3] == "V" and token[0:3].isdigit() and token[4:7].isdigit():
             variable_wind_token = token
@@ -103,10 +112,10 @@ def parse_metar(raw_metar):
             temp_token = token
         elif token.startswith("Q") or token.startswith("A"):
             altimeter = token
-        elif token == "RMK":
+        elif token == "RMK" or token == "TEMPO" or token == "BECMG" or token == "NOSIG":
             break
         else:
-            if token == "METAR":
+            if token == "METAR" or token == "COR" :
                 continue
             elif token == "CAVOK":
                 visibility_token = token
@@ -138,7 +147,7 @@ def parse_metar(raw_metar):
 
 cleaned_report = []
 
-with open("metars.txt") as file:
+with open("real_metars.txt") as file:
     for raw_metar in file:
         try:
             cleaned_report.append(parse_metar(raw_metar))
@@ -146,7 +155,9 @@ with open("metars.txt") as file:
             print(f"Mistake on METAR report: {raw_metar.strip()}")
         
 #Full Report
-print(cleaned_report)
+for report in cleaned_report:
+    print(report)
+    print("")
 
 #PANDAS
 df = pd.DataFrame(cleaned_report)
